@@ -1,0 +1,237 @@
+import React, { useState, useEffect } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
+import { Coins, RefreshCw, Bot, Rocket, Wallet as WalletIcon, Brain, DollarSign } from "lucide-react";
+
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+const fmt = (n) => n.toLocaleString("cs-CZ", { maximumFractionDigits: 2 });
+
+// ===== Hooky =====
+function useBalance(initial = 1000) {
+  const [balance, setBalance] = useState(initial);
+  const [history, setHistory] = useState([]);
+  const adjust = (delta, reason) => {
+    setBalance((b) => b + delta);
+    setHistory((h) => [{ delta, reason, ts: Date.now() }, ...h].slice(0, 50));
+  };
+  const reset = (amt = 1000) => { setBalance(amt); setHistory([]); };
+  return { balance, adjust, reset, history };
+}
+
+function useAiCoach({ balance, history, risk, bet }) {
+  const [advice, setAdvice] = useState("");
+  useEffect(() => {
+    const last5 = history.slice(0, 5);
+    const streak = last5.every((x) => x.delta > 0) ? "winning" : last5.every((x) => x.delta < 0) ? "losing" : "mixed";
+    const brFrac = clamp(bet / Math.max(1, balance), 0, 1);
+    let msg = "";
+    if (streak === "winning" && risk !== "low") msg = `Máš hot run 🔥 — zvaž menší sázky.`;
+    else if (streak === "losing") msg = `Brzdi brzdi 🛑, zkus ${risk === "low" ? "snížit" : "low"} risk.`;
+    else msg = `Chill 😎. Poměr sázky ${Math.round(brFrac * 100)}% k banku.`;
+    if (brFrac > 0.5) msg += " Tohle je mega high stake – bacha!";
+    setAdvice(msg);
+  }, [balance, history, risk, bet]);
+  return advice;
+}
+
+// ===== UI =====
+function Header({ onReset, onFaucet }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Rocket className="w-7 h-7" />
+          <h1 className="text-2xl md:text-3xl font-bold">AI Fake Casino</h1>
+          <Badge variant="secondary" className="rounded-2xl">SIMULÁTOR</Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="gap-2" onClick={onFaucet}><Coins className="w-4 h-4"/> Faucet +1 000</Button>
+          <Button variant="ghost" className="gap-2" onClick={onReset}><RefreshCw className="w-4 h-4"/>Reset</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Wallet({ balance }) {
+  return (
+    <Card className="shadow-sm">
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-lg flex items-center gap-2"><WalletIcon className="w-5 h-5"/>Peněženka</CardTitle>
+        <Badge className="rounded-xl" variant="secondary">Virtuální</Badge>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <div className="text-3xl font-bold tracking-tight">${fmt(balance)}</div>
+        <Progress value={clamp((balance / 5000) * 100, 0, 100)} className="mt-3" />
+        <div className="text-xs text-muted-foreground mt-1">Cíl banku: 5 000</div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function BetBar({ bet, setBet, max, risk, setRisk }) {
+  return (
+    <Card className="shadow-sm">
+      <CardContent className="pt-6">
+        <div className="flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+          <div className="flex-1">
+            <div className="text-sm font-medium mb-2 flex items-center gap-2"><DollarSign className="w-4 h-4"/>Sázka</div>
+            <div className="flex items-center gap-2">
+              <Input type="number" value={bet} onChange={(e) => setBet(clamp(Number(e.target.value || 0), 1, max))} className="max-w-[140px]"/>
+              <Button variant="secondary" onClick={() => setBet(clamp(Math.round(max * 0.05), 1, max))}>5%</Button>
+              <Button variant="secondary" onClick={() => setBet(clamp(Math.round(max * 0.10), 1, max))}>10%</Button>
+              <Button variant="secondary" onClick={() => setBet(clamp(Math.round(max * 0.25), 1, max))}>25%</Button>
+              <Button variant="secondary" onClick={() => setBet(max)}>MAX</Button>
+            </div>
+            <Slider className="mt-3" min={1} max={max} step={1} value={[bet]} onValueChange={(v) => setBet(v[0])}/>
+          </div>
+          <div className="w-px h-16 bg-border hidden md:block"/>
+          <div className="flex flex-col gap-2 min-w-[220px]">
+            <div className="text-sm font-medium flex items-center gap-2"><Brain className="w-4 h-4"/>Risk profil</div>
+            <Select value={risk} onValueChange={setRisk}>
+              <SelectTrigger><SelectValue placeholder="Vyber risk"/></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AiCoach({ text }) {
+  return (
+    <Card className="shadow-sm border-dashed">
+      <CardHeader className="pb-2 flex items-center gap-2">
+        <div className="flex items-center gap-2"><Bot className="w-5 h-5"/><CardTitle className="text-lg">AI Coach</CardTitle></div>
+      </CardHeader>
+      <CardContent className="pt-0 text-sm text-muted-foreground">{text}</CardContent>
+    </Card>
+  );
+}
+
+// ======== HRY ========
+
+// Ruleta
+function Roulette({ bet, adjust }) {
+  const [number, setNumber] = useState(null);
+  const spin = () => {
+    const n = Math.floor(Math.random() * 37); // 0–36
+    setNumber(n);
+    if (n % 2 === 0) adjust(bet, "Roulette win");
+    else adjust(-bet, "Roulette lose");
+    new Audio("https://www.soundjay.com/button/beep-07.mp3").play();
+  };
+  return (
+    <Card className="shadow-sm">
+      <CardHeader><CardTitle>Ruleta</CardTitle></CardHeader>
+      <CardContent className="flex flex-col items-center gap-2">
+        <div className="w-32 h-32 rounded-full border-4 border-gray-400 flex items-center justify-center text-2xl font-bold animate-spin">{number ?? "?"}</div>
+        <Button onClick={spin}>Spin 🎰</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Coin Flip
+function CoinFlip({ bet, adjust }) {
+  const [result, setResult] = useState(null);
+  const flip = () => {
+    const r = Math.random() < 0.5 ? "Heads" : "Tails";
+    setResult(r);
+    if (r === "Heads") adjust(bet, "Coin win"); else adjust(-bet, "Coin lose");
+    new Audio("https://www.soundjay.com/button/beep-05.mp3").play();
+  };
+  return (
+    <Card className="shadow-sm">
+      <CardHeader><CardTitle>Coin Flip</CardTitle></CardHeader>
+      <CardContent className="flex flex-col items-center gap-2">
+        <div className={`text-5xl transition-transform duration-700 ${result ? "rotate-y-180" : ""}`}>{result ?? "🪙"}</div>
+        <Button onClick={flip}>Flip</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Dice
+function Dice({ bet, adjust }) {
+  const [num, setNum] = useState(null);
+  const roll = () => {
+    const n = Math.floor(Math.random() * 6) + 1;
+    setNum(n);
+    if (n >= 4) adjust(bet, "Dice win"); else adjust(-bet, "Dice lose");
+    new Audio("https://www.soundjay.com/button/button-16.mp3").play();
+  };
+  return (
+    <Card className="shadow-sm">
+      <CardHeader><CardTitle>Kostka</CardTitle></CardHeader>
+      <CardContent className="flex flex-col items-center gap-2">
+        <div className="text-5xl animate-bounce">{num ?? "🎲"}</div>
+        <Button onClick={roll}>Roll</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Crash
+function Crash({ bet, adjust }) {
+  const [height, setHeight] = useState(0);
+  const [exploded, setExploded] = useState(false);
+  const start = () => {
+    setExploded(false);
+    let h = 0;
+    const interval = setInterval(() => {
+      h += 5;
+      setHeight(h);
+      if (Math.random() < 0.05 || h > 200) {
+        clearInterval(interval);
+        setExploded(true);
+        adjust(-bet, "Crash explode");
+        new Audio("https://www.soundjay.com/button/button-10.mp3").play();
+      }
+    }, 50);
+  };
+  return (
+    <Card className="shadow-sm">
+      <CardHeader><CardTitle>Crash</CardTitle></CardHeader>
+      <CardContent className="flex flex-col items-center gap-2 h-52 relative">
+        <div style={{transform: `translateY(-${height}px)`}} className={`text-3xl absolute transition-transform duration-50`}>🚀</div>
+        {exploded && <div className="absolute text-3xl animate-ping">💥</div>}
+        <Button onClick={start}>Start</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ===== Export =====
+export default function AIFakeCasino() {
+  const { balance, adjust, reset, history } = useBalance(1500);
+  const [bet, setBet] = useState(50);
+  const [risk, setRisk] = useState("medium");
+  const advice = useAiCoach({ balance, history, risk, bet });
+  const handleFaucet = () => adjust(1000, "Faucet");
+
+  return (
+    <div className="container mx-auto p-4 flex flex-col gap-4">
+      <Header onReset={() => reset()} onFaucet={handleFaucet} />
+      <Wallet balance={balance} />
+      <BetBar bet={bet} setBet={setBet} max={balance} risk={risk} setRisk={setRisk} />
+      <AiCoach text={advice} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Roulette bet={bet} adjust={adjust} />
+        <CoinFlip bet={bet} adjust={adjust} />
+        <Dice bet={bet} adjust={adjust} />
+        <Crash bet={bet} adjust={adjust} />
+      </div>
+    </div>
+  );
+}
